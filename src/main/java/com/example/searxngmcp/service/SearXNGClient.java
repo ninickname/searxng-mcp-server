@@ -1,6 +1,5 @@
 package com.example.searxngmcp.service;
 
-import com.example.searxngmcp.model.SearchResult;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -19,43 +18,23 @@ import java.util.List;
 public class SearXNGClient {
 
     private static final Logger logger = LoggerFactory.getLogger(SearXNGClient.class);
-
     private final WebClient webClient;
-    private final String searxngUrl;
     private final ObjectMapper objectMapper;
     private final Duration timeout;
 
-    public SearXNGClient(@Value("${searxng.url}") String searxngUrl,
-                        @Value("${searxng.timeout:30000}") int timeoutMs,
-                        ObjectMapper objectMapper) {
-        this.searxngUrl = searxngUrl;
+    public SearXNGClient(@Value("${searxng.url}") String searxngUrl, @Value("${searxng.timeout:30000}") int timeoutMs, ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
         this.timeout = Duration.ofMillis(timeoutMs);
-        this.webClient = WebClient.builder()
-                .baseUrl(searxngUrl)
-                .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(1024 * 1024))
-                .build();
+        this.webClient = WebClient.builder().baseUrl(searxngUrl).codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(1024 * 1024)).build();
     }
 
-    public Mono<List<SearchResult>> search(String query, int maxResults) {
-        String searchUrl = UriComponentsBuilder.fromUriString("/search")
-                .queryParam("q", query)
-                .queryParam("format", "json")
-                .queryParam("pageno", "1")
-                .build()
-                .toUriString();
-
-        return webClient.get()
-                .uri(searchUrl)
-                .retrieve()
-                .bodyToMono(String.class)
-                .timeout(timeout)
-                .map(json -> parseJsonResults(json, maxResults))
-                .onErrorReturn(new ArrayList<>());
+    public Mono<List<SearchResultResponse>> search(String query, int maxResults) {
+        String searchUrl = UriComponentsBuilder.fromUriString("/search").queryParam("q", query).queryParam("format", "json").queryParam("pageno", "1").build().toUriString();
+        return webClient.get().uri(searchUrl).retrieve().bodyToMono(String.class).timeout(timeout).map(json -> parseJsonResults(json, maxResults)).onErrorReturn(new ArrayList<>());
     }
 
-    private List<SearchResult> parseJsonResults(String json, int maxResults) {
-        List<SearchResult> results = new ArrayList<>();
+    private List<SearchResultResponse> parseJsonResults(String json, int maxResults) {
+        List<SearchResultResponse> results = new ArrayList<>();
 
         try {
             JsonNode root = objectMapper.readTree(json);
@@ -82,7 +61,7 @@ public class SearXNGClient {
                     }
 
                     if (title != null && url != null) {
-                        results.add(new SearchResult(title, url, content));
+                        results.add(new SearchResultResponse(title, url, content));
                         count++;
                     }
                 }

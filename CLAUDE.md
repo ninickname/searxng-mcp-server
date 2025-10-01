@@ -49,6 +49,9 @@ curl http://localhost:9100
 # Check if MCP server is running
 curl http://localhost:9101/mcp/health
 
+# Test with MCP Inspector (recommended for testing MCP servers)
+npx @modelcontextprotocol/inspector
+
 # Test MCP web search functionality
 curl -X POST http://localhost:9101/mcp \
   -H "Content-Type: application/json" \
@@ -65,6 +68,8 @@ curl -X POST http://localhost:9101/mcp \
     "id": "1"
   }'
 ```
+
+**Note**: The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) (`npx @modelcontextprotocol/inspector`) is an awesome tool for testing and debugging MCP servers. It provides a web-based UI to interact with your MCP server.
 
 ## Claude Desktop Configuration
 
@@ -109,29 +114,42 @@ This is a Spring Boot application that implements an MCP (Model Context Protocol
 
 ### Key Components
 
-- **McpController** (`src/main/java/com/example/searxngmcp/controller/McpController.java`): Main REST controller handling MCP protocol requests at `/mcp` endpoint
-- **McpToolService** (`src/main/java/com/example/searxngmcp/service/McpToolService.java`): Service layer that manages available MCP tools and executes the `web_search` tool
-- **SearXNGClient** (`src/main/java/com/example/searxngmcp/service/SearXNGClient.java`): WebClient-based service for communicating with SearXNG search engine
-- **Model Classes** (`src/main/java/com/example/searxngmcp/model/`): POJOs for MCP protocol messages and search results
+- **SearXNGMcpServerApplication** (`src/main/java/com/example/searxngmcp/SearXNGMcpServerApplication.java`): Main Spring Boot application with auto-configured MCP server
+- **WebSearchToolService** (`src/main/java/com/example/searxngmcp/service/WebSearchToolService.java`): Service with `@McpTool` annotated methods for web search functionality
+- **SearXNGClient** (`src/main/java/com/example/searxngmcp/service/SearXNGClient.java`): WebClient-based service for communicating with SearXNG search engine at `http://searxng:8080`
+- **SearchResultResponse** (`src/main/java/com/example/searxngmcp/service/SearchResultResponse.java`): Data model for search results
 
 ### Service Architecture
 
 The application runs as two Docker services:
-- **SearXNG**: Local search engine (port 9100, mapped from container port 8080)
-- **MCP Server**: Spring Boot application (port 9101, mapped from container port 8080)
+- **SearXNG**: Local search engine running on port 9100 (host) mapped from container port 8080
+- **MCP Server**: Spring Boot application running on port 9101 (host) mapped from container port 9101
+  - The MCP server listens on `0.0.0.0:9101` inside the container to accept external connections
+  - Container-to-container communication: MCP Server connects to SearXNG via `http://searxng:8080` (Docker service name)
 
 ### MCP Protocol Implementation
 
-The server implements these MCP methods:
-- `initialize`: Protocol handshake and capability negotiation
-- `tools/list`: Returns available tools (currently just `web_search`)
-- `tools/call`: Executes the specified tool with given arguments
+The server uses **Spring AI MCP framework** with STREAMABLE (SSE) protocol:
+- Protocol: `STREAMABLE` (Server-Sent Events based)
+- Auto-discovers tools via `@McpTool` annotations
+- Implements standard MCP methods:
+  - `initialize`: Protocol handshake and capability negotiation
+  - `tools/list`: Returns available tools (currently just `web_search`)
+  - `tools/call`: Executes the specified tool with given arguments
 
 ### Configuration
 
-- **Application config**: `src/main/resources/application.yml`
-- **SearXNG URL**: Configurable via `searxng.url` property (default: http://searxng:8080)
-- **Timeout**: Configurable via `searxng.timeout` property (default: 30000ms)
+- **Application config**: `src/main/resources/application.properties`
+- **Server settings**:
+  - `server.port=9101` - MCP server port
+  - `server.address=0.0.0.0` - Listen on all interfaces (required for Docker)
+- **SearXNG settings**:
+  - `searxng.url` - Configurable via `SEARXNG_URL` env var (default: `http://searxng:8080`)
+  - `searxng.timeout=30000` - Request timeout in milliseconds
+- **MCP settings**:
+  - `spring.ai.mcp.server.protocol=STREAMABLE` - Uses SSE-based transport
+  - `spring.ai.mcp.server.name=searxng-mcp-server`
+  - `spring.ai.mcp.server.version=1.0.0`
 
 ### JSON Parsing
 

@@ -32,20 +32,17 @@ curl http://localhost:9100
 
 # Check MCP Server (should return {"status":"UP"})
 curl http://localhost:9101/mcp/health
+
+# Test with MCP Inspector (recommended)
+npx @modelcontextprotocol/inspector
 ```
 
-### 3. Configure Claude Desktop
-Add to your `claude_desktop_config.json`:
-```json
-{
-  "mcpServers": {
-    "searxng-search": {
-      "type": "http",
-      "url": "http://localhost:9101/mcp"
-    }
-  }
-}
-```
+💡 **Pro Tip**: Use the [MCP Inspector](https://github.com/modelcontextprotocol/inspector) to test and debug your MCP server. It's an awesome tool that provides a visual interface to interact with MCP servers!
+
+### 3. Connect MCP Clients
+The server uses **STREAMABLE (SSE) protocol**. Configure your MCP client accordingly:
+
+**Note**: This server uses Spring AI MCP with SSE transport. Standard HTTP MCP clients may need additional configuration or use SSE-compatible endpoints.
 
 ## 🔧 Available MCP Tools
 
@@ -77,21 +74,29 @@ curl -X POST http://localhost:9101/mcp \
 ## 🏗️ Architecture
 
 ```
-┌─────────────────┐    ┌─────────────────┐
-│   Claude App    │ -> │  MCP Server     │
-│                 │    │  (Port 9101)    │
-└─────────────────┘    └─────────────────┘
-                                |
-                                v
-                       ┌─────────────────┐
-                       │    SearXNG      │
-                       │   (Port 9100)   │
-                       └─────────────────┘
+┌─────────────────┐         ┌──────────────────────────┐
+│   MCP Client    │ ------> │  MCP Server              │
+│  (e.g. Claude)  │  HTTP   │  (Port 9101)             │
+└─────────────────┘         │  Spring Boot + Spring AI │
+                            └──────────────────────────┘
+                                       |
+                                       | http://searxng:8080
+                                       | (Docker network)
+                                       v
+                            ┌──────────────────────────┐
+                            │    SearXNG               │
+                            │    (Port 9100)           │
+                            │    Local Search Engine   │
+                            └──────────────────────────┘
 ```
 
 ### Components
-- **MCP Server**: Spring Boot application implementing MCP protocol
+- **MCP Server**: Spring Boot application implementing MCP protocol using Spring AI MCP framework
+  - Listens on `0.0.0.0:9101` inside container, mapped to host `localhost:9101`
+  - Uses STREAMABLE (SSE) protocol for MCP communication
+  - Communicates with SearXNG via Docker service name `searxng:8080`
 - **SearXNG**: Local search engine for privacy-respecting web searches
+  - Runs on port 9100 (host) mapped from container port 8080
 - **Docker Compose**: Orchestrates both services with proper networking
 
 ## 🛠️ Development
@@ -119,12 +124,16 @@ docker-compose down
 
 ```
 ├── src/main/java/com/example/searxngmcp/
-│   ├── controller/          # MCP protocol endpoints
-│   ├── service/            # Business logic & SearXNG client
-│   └── model/              # Data models
-├── docker-compose.yml      # Service orchestration
-├── Dockerfile             # MCP server container
-└── README.md              # This file
+│   ├── SearXNGMcpServerApplication.java    # Main Spring Boot application
+│   └── service/
+│       ├── WebSearchToolService.java       # @McpTool annotated search service
+│       ├── SearXNGClient.java             # SearXNG HTTP client
+│       └── SearchResultResponse.java       # Search result model
+├── src/main/resources/
+│   └── application.properties              # App configuration (ports, SearXNG URL)
+├── docker-compose.yml                      # Service orchestration
+├── Dockerfile                              # MCP server container
+└── README.md                               # This file
 ```
 
 ## 🔍 Troubleshooting
