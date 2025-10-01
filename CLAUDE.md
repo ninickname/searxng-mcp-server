@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **web_search**: Search the web using the local SearXNG instance
   - Parameters:
     - `query` (string, required): The search query
-    - `max_results` (integer, optional): Maximum number of results (default: 10)
+    - `page` (integer, optional): Page number for pagination (default: 1)
 
 ## Common Development Commands
 
@@ -62,7 +62,7 @@ curl -X POST http://localhost:9101/mcp \
       "name": "web_search",
       "arguments": {
         "query": "test query",
-        "max_results": 5
+        "page": 1
       }
     },
     "id": "1"
@@ -115,9 +115,7 @@ This is a Spring Boot application that implements an MCP (Model Context Protocol
 ### Key Components
 
 - **SearXNGMcpServerApplication** (`src/main/java/com/example/searxngmcp/SearXNGMcpServerApplication.java`): Main Spring Boot application with auto-configured MCP server
-- **WebSearchToolService** (`src/main/java/com/example/searxngmcp/service/WebSearchToolService.java`): Service with `@McpTool` annotated methods for web search functionality
-- **SearXNGClient** (`src/main/java/com/example/searxngmcp/service/SearXNGClient.java`): WebClient-based service for communicating with SearXNG search engine at `http://searxng:8080`
-- **SearchResultResponse** (`src/main/java/com/example/searxngmcp/service/SearchResultResponse.java`): Data model for search results
+- **WebSearchToolService** (`src/main/java/com/example/searxngmcp/service/WebSearchToolService.java`): Service with `@McpTool` annotated methods for web search functionality. Contains embedded WebClient for SearXNG communication and record classes for response models (SearxngResponse, SearxngResult)
 
 ### Service Architecture
 
@@ -144,19 +142,43 @@ The server uses **Spring AI MCP framework** with STREAMABLE (SSE) protocol:
   - `server.port=9101` - MCP server port
   - `server.address=0.0.0.0` - Listen on all interfaces (required for Docker)
 - **SearXNG settings**:
-  - `searxng.url` - Configurable via `SEARXNG_URL` env var (default: `http://searxng:8080`)
+  - `searxng.url` - Configurable via `SEARXNG_URL` env var (default: `http://localhost:9100`)
   - `searxng.timeout=30000` - Request timeout in milliseconds
 - **MCP settings**:
   - `spring.ai.mcp.server.protocol=STREAMABLE` - Uses SSE-based transport
   - `spring.ai.mcp.server.name=searxng-mcp-server`
   - `spring.ai.mcp.server.version=1.0.0`
 
-### JSON Parsing
+### JSON Parsing and Response Model
 
-SearXNGClient uses Jackson ObjectMapper to parse SearXNG JSON responses and extract search results (title, URL, content). The parsing processes the `results` array from SearXNG's JSON API.
+WebSearchToolService uses WebClient's reactive bodyToMono to automatically deserialize SearXNG JSON responses into Java records:
+- `SearxngResponse` - Contains query, results list, and suggestions
+- `SearxngResult` - Contains url, title, content, engine, and score for each search result
+The WebClient is configured with a 1MB max in-memory buffer size for handling larger JSON responses.
 
 ### Error Handling
 
-- WebClient calls include timeout and error recovery (returns empty results on failure)
+- WebClient calls include timeout configuration (30 seconds default)
+- Blocking synchronous calls with `.block()` on reactive Mono responses
 - MCP protocol errors are returned as proper JSON-RPC error responses
 - Health check endpoint available at `/mcp/health`
+
+### Dependencies
+
+- **Spring Boot 3.2.0** - Base framework
+- **Java 21** - Required Java version
+- **Spring AI MCP Server 1.1.0-M2** - MCP server implementation via `spring-ai-starter-mcp-server-webmvc`
+- **MCP Annotations 0.4.1** - `@McpTool` and `@McpToolParam` annotations from springaicommunity
+- **Spring WebFlux** - Reactive WebClient for HTTP communication with SearXNG
+- **Spring Boot Actuator** - Health check endpoints
+
+### Dockerfile Details
+
+Multi-stage build:
+1. **Builder stage**: Uses `maven:3.9.8-eclipse-temurin-21` to compile the project
+   - Caches dependencies with `mvn dependency:go-offline`
+   - Builds with `mvn clean package -DskipTests`
+2. **Runtime stage**: Uses `openjdk:21-jdk-slim` for minimal footprint
+   - Copies built JAR: `sear-xng-mcp-server-1.0.0.jar`
+   - Exposes port 9101
+   - Entry point: `java -jar app.jar`

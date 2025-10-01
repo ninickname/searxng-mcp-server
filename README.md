@@ -51,7 +51,17 @@ Search the web using your local SearXNG instance.
 
 **Parameters:**
 - `query` (string, required) - The search query
-- `max_results` (integer, optional) - Maximum results to return (default: 10)
+- `page` (integer, optional) - Page number for pagination (default: 1)
+
+**Returns:**
+- `query` - The original search query
+- `results` - Array of search results with:
+  - `url` - Result URL
+  - `title` - Result title
+  - `content` - Result description/snippet
+  - `engine` - Search engine source
+  - `score` - Relevance score
+- `suggestions` - Array of search suggestions
 
 **Example:**
 ```bash
@@ -64,7 +74,7 @@ curl -X POST http://localhost:9101/mcp \
       "name": "web_search",
       "arguments": {
         "query": "spring boot tutorial",
-        "max_results": 5
+        "page": 1
       }
     },
     "id": "1"
@@ -126,15 +136,34 @@ docker-compose down
 ├── src/main/java/com/example/searxngmcp/
 │   ├── SearXNGMcpServerApplication.java    # Main Spring Boot application
 │   └── service/
-│       ├── WebSearchToolService.java       # @McpTool annotated search service
-│       ├── SearXNGClient.java             # SearXNG HTTP client
-│       └── SearchResultResponse.java       # Search result model
+│       └── WebSearchToolService.java       # @McpTool service with WebClient & response records
 ├── src/main/resources/
 │   └── application.properties              # App configuration (ports, SearXNG URL)
 ├── docker-compose.yml                      # Service orchestration
-├── Dockerfile                              # MCP server container
+├── Dockerfile                              # Multi-stage Docker build
+├── CLAUDE.md                               # Claude Code development guide
 └── README.md                               # This file
 ```
+
+## 🔧 Technical Details
+
+### Dependencies
+- **Spring Boot 3.2.0** - Application framework
+- **Java 21** - Required Java version
+- **Spring AI MCP Server 1.1.0-M2** - MCP implementation (`spring-ai-starter-mcp-server-webmvc`)
+- **MCP Annotations 0.4.1** - `@McpTool` and `@McpToolParam` from springaicommunity
+- **Spring WebFlux** - Reactive WebClient for SearXNG HTTP communication
+- **Spring Boot Actuator** - Health check endpoints
+
+### Data Models
+The service uses Java records for clean, immutable data structures:
+- `SearxngResponse(String query, List<SearxngResult> results, List<String> suggestions)`
+- `SearxngResult(String url, String title, String content, String engine, Double score)`
+
+### Docker Build
+Multi-stage Dockerfile for optimized image size:
+1. **Builder**: Maven build on `maven:3.9.8-eclipse-temurin-21`
+2. **Runtime**: Minimal `openjdk:21-jdk-slim` with compiled JAR
 
 ## 🔍 Troubleshooting
 
