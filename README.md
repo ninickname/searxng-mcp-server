@@ -32,14 +32,24 @@ curl http://localhost:9100
 
 # Check MCP Server (should return {"status":"UP"})
 curl http://localhost:9101/mcp/health
-
-# Test with MCP Inspector (recommended)
-npx @modelcontextprotocol/inspector
 ```
 
-💡 **Pro Tip**: Use the [MCP Inspector](https://github.com/modelcontextprotocol/inspector) to test and debug your MCP server. It's an awesome tool that provides a visual interface to interact with MCP servers!
+### 3. Test with MCP Inspector 🎯 (Optional)
+The MCP Inspector is an **optional tool** included for convenience to quickly verify the MCP server status and explore available tools without manual curl commands.
 
-### 3. Connect MCP Clients
+1. Open in your browser: **http://localhost:6274**
+2. Configure connection:
+   - **URL**: `http://mcp-server:9101/mcp`
+   - **Transport Type**: `Streamable HTTP`
+   - **Connection Type**: `Via Proxy`
+3. Click "List Tools" to see available tools
+4. Try the `web_search` tool with a query!
+
+![MCP Inspector UI](img.png)
+
+💡 **Note**: The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) is optional but helpful for getting faster indication of server status and features. For more details, visit: https://github.com/modelcontextprotocol/inspector
+
+### 4. Connect MCP Clients
 The server uses **STREAMABLE (SSE) protocol**. Configure your MCP client accordingly:
 
 **Note**: This server uses Spring AI MCP with SSE transport. Standard HTTP MCP clients may need additional configuration or use SSE-compatible endpoints.
@@ -89,15 +99,16 @@ curl -X POST http://localhost:9101/mcp \
 │  (e.g. Claude)  │  HTTP   │  (Port 9101)             │
 └─────────────────┘         │  Spring Boot + Spring AI │
                             └──────────────────────────┘
-                                       |
-                                       | http://searxng:8080
-                                       | (Docker network)
-                                       v
-                            ┌──────────────────────────┐
-                            │    SearXNG               │
-                            │    (Port 9100)           │
-                            │    Local Search Engine   │
-                            └──────────────────────────┘
+       ┌────────────────────────────┘
+       │                            |
+       v                            | http://searxng:8080
+┌──────────────────────────┐        | (Docker network)
+│  MCP Inspector           │        v
+│  (Port 6274)             │ ┌──────────────────────────┐
+│  Testing & Debug UI      │ │    SearXNG               │
+└──────────────────────────┘ │    (Port 9100)           │
+                             │    Local Search Engine   │
+                             └──────────────────────────┘
 ```
 
 ### Components
@@ -107,7 +118,12 @@ curl -X POST http://localhost:9101/mcp \
   - Communicates with SearXNG via Docker service name `searxng:8080`
 - **SearXNG**: Local search engine for privacy-respecting web searches
   - Runs on port 9100 (host) mapped from container port 8080
-- **Docker Compose**: Orchestrates both services with proper networking
+- **MCP Inspector** (Optional): Web-based testing and debugging tool for quick status checks and feature exploration
+  - UI available at `http://localhost:6274`
+  - Proxy server on port 6277
+  - Pre-configured to work with the MCP server
+  - More info: https://github.com/modelcontextprotocol/inspector
+- **Docker Compose**: Orchestrates all three services with proper networking
 
 ## 🛠️ Development
 
@@ -148,12 +164,14 @@ docker-compose down
 ## 🔧 Technical Details
 
 ### Dependencies
-- **Spring Boot 3.2.0** - Application framework
+Core Maven dependencies:
+
+- **Spring Boot 3.2.0** (`spring-boot-starter-parent`) - Application framework
 - **Java 21** - Required Java version
-- **Spring AI MCP Server 1.1.0-M2** - MCP implementation (`spring-ai-starter-mcp-server-webmvc`)
-- **MCP Annotations 0.4.1** - `@McpTool` and `@McpToolParam` from springaicommunity
-- **Spring WebFlux** - Reactive WebClient for SearXNG HTTP communication
-- **Spring Boot Actuator** - Health check endpoints
+- **Spring AI MCP Server 1.1.0-M2** (`spring-ai-starter-mcp-server-webmvc`) - MCP protocol implementation with SSE transport
+- **MCP Annotations 0.4.1** (`mcp-annotations`) - Declarative tool definitions via `@McpTool` and `@McpToolParam`
+- **Spring WebFlux** (`spring-webflux`) - Reactive `WebClient` for SearXNG HTTP communication
+- **Spring Boot Actuator** (`spring-boot-starter-actuator`) - Health check endpoints
 
 ### Data Models
 The service uses Java records for clean, immutable data structures:
@@ -184,3 +202,5 @@ This project is open source. Feel free to contribute!
 3. Commit your changes
 4. Push to the branch
 5. Create a Pull Request
+
+

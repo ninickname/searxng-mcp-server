@@ -49,10 +49,14 @@ curl http://localhost:9100
 # Check if MCP server is running
 curl http://localhost:9101/mcp/health
 
-# Test with MCP Inspector (recommended for testing MCP servers)
-npx @modelcontextprotocol/inspector
+# Access MCP Inspector UI (included in docker-compose)
+# Open in browser: http://localhost:6274
+# Connection settings:
+#   - URL: http://mcp-server:9101/mcp
+#   - Transport Type: Streamable HTTP
+#   - Connection Type: Via Proxy
 
-# Test MCP web search functionality
+# Test MCP web search functionality via curl
 curl -X POST http://localhost:9101/mcp \
   -H "Content-Type: application/json" \
   -d '{
@@ -69,7 +73,7 @@ curl -X POST http://localhost:9101/mcp \
   }'
 ```
 
-**Note**: The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) (`npx @modelcontextprotocol/inspector`) is an awesome tool for testing and debugging MCP servers. It provides a web-based UI to interact with your MCP server.
+**Note**: The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) is an **optional tool** included in the Docker Compose setup for convenience. It provides faster indication of server status and available features through a web-based UI. Access it at `http://localhost:6274` after running `docker-compose up -d`. For more details: https://github.com/modelcontextprotocol/inspector
 
 ## Claude Desktop Configuration
 
@@ -98,9 +102,12 @@ Add to your `claude_desktop_config.json`:
    ```bash
    curl http://localhost:9100  # SearXNG
    curl http://localhost:9101/mcp/health  # MCP Server
+   # Open http://localhost:6274 in browser for MCP Inspector
    ```
 
-3. **Configure Claude Desktop** with the JSON above
+3. **Test with MCP Inspector**: Open `http://localhost:6274` and connect to `http://mcp-server:9101/mcp` using Streamable HTTP transport
+
+4. **Configure Claude Desktop** with the JSON above
 
 ## Troubleshooting
 
@@ -119,11 +126,18 @@ This is a Spring Boot application that implements an MCP (Model Context Protocol
 
 ### Service Architecture
 
-The application runs as two Docker services:
+The application runs as three Docker services:
 - **SearXNG**: Local search engine running on port 9100 (host) mapped from container port 8080
 - **MCP Server**: Spring Boot application running on port 9101 (host) mapped from container port 9101
   - The MCP server listens on `0.0.0.0:9101` inside the container to accept external connections
   - Container-to-container communication: MCP Server connects to SearXNG via `http://searxng:8080` (Docker service name)
+- **MCP Inspector** (Optional): Web-based UI for quick testing and debugging of the MCP server
+  - Inspector UI available at `http://localhost:6274`
+  - Proxy server on port 6277
+  - Authentication disabled by default (`DANGEROUSLY_OMIT_AUTH=true`)
+  - Connect to MCP server using URL: `http://mcp-server:9101/mcp` with transport type: `Streamable HTTP`
+  - Provides faster indication of server status and available features
+  - More info: https://github.com/modelcontextprotocol/inspector
 
 ### MCP Protocol Implementation
 
@@ -165,12 +179,14 @@ The WebClient is configured with a 1MB max in-memory buffer size for handling la
 
 ### Dependencies
 
-- **Spring Boot 3.2.0** - Base framework
+Core dependencies from `pom.xml`:
+
+- **Spring Boot 3.2.0** (`spring-boot-starter-parent`) - Base framework
 - **Java 21** - Required Java version
-- **Spring AI MCP Server 1.1.0-M2** - MCP server implementation via `spring-ai-starter-mcp-server-webmvc`
-- **MCP Annotations 0.4.1** - `@McpTool` and `@McpToolParam` annotations from springaicommunity
-- **Spring WebFlux** - Reactive WebClient for HTTP communication with SearXNG
-- **Spring Boot Actuator** - Health check endpoints
+- **Spring AI MCP Server 1.1.0-M2** (`spring-ai-starter-mcp-server-webmvc`) - MCP server implementation with SSE transport
+- **MCP Annotations 0.4.1** (`mcp-annotations` from springaicommunity) - Provides `@McpTool` and `@McpToolParam` annotations for declarative tool definitions
+- **Spring WebFlux** (`spring-webflux`) - Provides reactive `WebClient` for HTTP communication with SearXNG
+- **Spring Boot Actuator** (`spring-boot-starter-actuator`) - Health check endpoints at `/mcp/health`
 
 ### Dockerfile Details
 
